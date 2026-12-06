@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from datetime import datetime
+import uuid
 
 # Load environment variables from .env file
 load_dotenv()
@@ -25,6 +26,23 @@ client = genai.Client(api_key=api_key)
 st.title("🧠 Cogniva AI")
 st.caption("Your personal AI assistant")
 
+# Initialize multiple chats
+if "chats" not in st.session_state:
+    st.session_state.chats = {}
+
+# Create the first chat if no chat is active
+if ("active_chat_id" not in st.session_state
+    or st.session_state.active_chat_id is None
+    or st.session_state.active_chat_id not in st.session_state.chats
+):
+    new_chat_id = str(uuid.uuid4())
+
+    st.session_state.chats[new_chat_id] = {
+        "title": "New Chat",
+        "messages": []
+    }
+    st.session_state.active_chat_id = new_chat_id
+
 # Sidebar
 with st.sidebar:
     st.title("🧠 Cogniva")
@@ -33,8 +51,42 @@ with st.sidebar:
     st.divider()
 
     if st.button("➕ New Chat", use_container_width=True):
+
+        new_chat_id = str(uuid.uuid4())
+
+        st.session_state.chats[new_chat_id] = {
+            "title": "New Chat",
+            "messages": []
+        }
+
+        st.session_state.active_chat_id = new_chat_id
         st.session_state.messages = []
+
         st.rerun()
+
+    st.sidebar.subheader("Your conversations")
+
+    for chat_id, chat_data in list(st.session_state.chats.items()):
+        if not chat_data["messages"]:
+            continue
+
+        col1, col2 = st.sidebar.columns([4, 1])
+
+        with col1:
+            if st.button(f"{chat_data['title']}", key=f"chat_{chat_id}", use_container_width=True):
+                st.session_state.active_chat_id = chat_id
+                st.session_state.messages = chat_data["messages"]
+                st.rerun()
+
+        with col2:
+            if st.button("🗑️", key=f"delete_{chat_id}", use_container_width=True):
+                del st.session_state.chats[chat_id]
+
+                if st.session_state.active_chat_id == chat_id:
+                    st.session_state.active_chat_id = None
+                    st.session_state.messages = []
+
+                st.rerun()
 
     st.divider()
 
@@ -46,12 +98,13 @@ with st.sidebar:
 
     st.caption("Version 1.0")
 
-# Initialize chat history in session state
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-    
+# Get messages from the active chat
+messages = st.session_state.chats[
+    st.session_state.active_chat_id]["messages"]
+
 # Welcome screen
-if not st.session_state.messages:
+if not messages:
+
     st.markdown(
         """
         <div style="text-align: center; padding: 40px 10px;">
@@ -87,7 +140,7 @@ if not st.session_state.messages:
                     st.rerun()
 
 # Display previous messages
-for message in st.session_state.messages:
+for message in messages:
     with st.chat_message(message["role"]):
         st.write(message["content"])
         st.caption(f"🕒 {message['time']}")
@@ -102,11 +155,17 @@ if "selected_prompt" in st.session_state:
 if user_input:
 
     # Save user message to session state
-    st.session_state.messages.append({
+    messages.append({
         "role": "user",
         "content": user_input,
         "time": datetime.now().strftime("%I:%M %p")
     })
+
+    # Generate a title for the chat if it's the first message
+    if len(messages) == 1:
+        st.session_state.chats[
+            st.session_state.active_chat_id
+        ]["title"] = user_input[:30] + "..." if len(user_input) > 30 else user_input
 
     # Display user message
     with st.chat_message("user"):
@@ -115,7 +174,7 @@ if user_input:
 
     # Convert conversation history to Gemini format
     conversation_history = []
-    for message in st.session_state.messages:
+    for message in messages:
         conversation_history.append({
             "role": "model" if message["role"] == "assistant" else "user",
             "parts": [{"text": message["content"]}],
@@ -175,7 +234,7 @@ if user_input:
                     st.code(str(e))
 
     # Save assistant message to session state
-    st.session_state.messages.append({
+    messages.append({
         "role": "assistant",
         "content": assistant_reply,
         "time": datetime.now().strftime("%I:%M %p")
