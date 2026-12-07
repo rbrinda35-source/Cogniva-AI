@@ -1,5 +1,4 @@
 import streamlit as st
-import streamlit.components.v2 as components
 import os
 from dotenv import load_dotenv
 from google import genai
